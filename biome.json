@@ -55,6 +55,13 @@
       "style": {
         "noParameterAssign": "error",
         "useAsConstAssertion": "error",
+        "useConsistentTestIt": {
+          "level": "error",
+          "options": {
+            "function": "test",
+            "withinDescribe": "test"
+          }
+        },
         "useConst": "error",
         "useImportType": "warn",
         "useTemplate": "warn"
