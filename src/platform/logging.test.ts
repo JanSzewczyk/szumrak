@@ -1,11 +1,14 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { getLogger, resetSync } from "@logtape/logtape";
 
 vi.mock("node:fs", () => ({
   appendFileSync: vi.fn()
 }));
 
-describe("logger", () => {
+const log = getLogger(["szumrak", "test"]);
+
+describe("logging", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -16,15 +19,17 @@ describe("logger", () => {
    * silence console.log for whichever test happens to run next.
    */
   afterEach(() => {
+    resetSync();
     vi.restoreAllMocks();
   });
 
-  describe("log", () => {
+  describe("configureLogging", () => {
     test("writes a JSON line to console.log containing timestamp, event and data", async () => {
-      const { log } = await import("~/platform/logger");
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-      log("agent_start", { task: "do the thing" });
+      log.info("agent_start", { task: "do the thing" });
 
       expect(consoleSpy).toHaveBeenCalledTimes(1);
       const written = JSON.parse(consoleSpy.mock.calls[0]?.[0] as string);
@@ -34,23 +39,25 @@ describe("logger", () => {
     });
 
     test("defaults data to an empty object when omitted", async () => {
-      const { log } = await import("~/platform/logger");
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-      log("no_changes");
+      log.info("no_changes");
 
       const written = JSON.parse(consoleSpy.mock.calls[0]?.[0] as string);
-      expect(written).toEqual({ ts: written.ts, event: "no_changes" });
+      expect(written).toEqual({ ts: written.ts, level: "info", logger: "szumrak.test", event: "no_changes" });
     });
 
     test("appends the same entry (plus newline) to the log file at the derived LOG_PATH", async () => {
       process.env.WORKSPACE_PATH = "/workspace";
       delete process.env.AGENT_LOG_PATH;
       vi.resetModules();
-      const { log } = await import("~/platform/logger");
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
       vi.spyOn(console, "log").mockImplementation(() => {});
 
-      log("git", { args: ["status"] });
+      log.info("git", { args: ["status"] });
 
       expect(appendFileSync).toHaveBeenCalledTimes(1);
       const [path, contents] = vi.mocked(appendFileSync).mock.calls.at(0) ?? [];
@@ -63,10 +70,11 @@ describe("logger", () => {
       process.env.WORKSPACE_PATH = "/workspace";
       process.env.AGENT_LOG_PATH = "/custom/run.jsonl";
       vi.resetModules();
-      const { log } = await import("~/platform/logger");
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
       vi.spyOn(console, "log").mockImplementation(() => {});
 
-      log("agent_end");
+      log.info("agent_end");
 
       const [path] = vi.mocked(appendFileSync).mock.calls.at(0) ?? [];
       expect(path).toBe("/custom/run.jsonl");
@@ -74,16 +82,66 @@ describe("logger", () => {
       delete process.env.AGENT_LOG_PATH;
     });
 
-    test("swallows appendFileSync errors without throwing and still logs to console", async () => {
+    test("reports a failed file write on stdout without throwing and still logs the event", async () => {
       vi.resetModules();
       vi.mocked(appendFileSync).mockImplementationOnce(() => {
         throw new Error("EACCES: permission denied");
       });
-      const { log } = await import("~/platform/logger");
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-      expect(() => log("agent_end", { succeeded: true })).not.toThrow();
-      expect(consoleSpy).toHaveBeenCalledTimes(1);
+      expect(() => log.info("agent_end", { succeeded: true })).not.toThrow();
+      const events = consoleSpy.mock.calls.map(([line]) => JSON.parse(line as string));
+      expect(events).toContainEqual(expect.objectContaining({ event: "agent_end", succeeded: true }));
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          logger: "logtape.meta",
+          error: expect.objectContaining({ message: "EACCES: permission denied" })
+        })
+      );
+    });
+
+    test("writes an error with its stack and cause, without its extra fields", async () => {
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
+      const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      const error = Object.assign(new Error("Request failed", { cause: new Error("ECONNRESET") }), {
+        request: { headers: { authorization: "bearer app-jwt" } }
+      });
+
+      log.error("fatal_error", { error });
+
+      const written = JSON.parse(consoleSpy.mock.calls[0]?.[0] as string);
+      expect(written.level).toBe("error");
+      expect(written.error).toMatchObject({ name: "Error", message: "Request failed" });
+      expect(written.error.stack).toContain("logging.test.ts");
+      expect(written.error.cause.message).toBe("ECONNRESET");
+      expect(JSON.stringify(written)).not.toContain("app-jwt");
+    });
+
+    test("keeps the record's own fields when the data uses the same names", async () => {
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
+      const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+      log.info("agent_result", { level: "fatal", event: "other", logger: "x", ts: "y", succeeded: true });
+
+      const written = JSON.parse(consoleSpy.mock.calls[0]?.[0] as string);
+      expect(written).toMatchObject({ level: "info", event: "agent_result", logger: "szumrak.test", succeeded: true });
+      expect(written.ts).not.toBe("y");
+    });
+
+    test("redacts a secret value registered at runtime", async () => {
+      const { configureLogging, registerSecretValues } = await import("~/platform/logging");
+      configureLogging();
+      const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      registerSecretValues(["jira-t0ken"]);
+
+      log.info("tool_call", { input: "curl -H jira-t0ken" });
+
+      const written = JSON.parse(consoleSpy.mock.calls[0]?.[0] as string);
+      expect(written.input).toBe("curl -H [REDACTED]");
     });
 
     test.each([
@@ -95,10 +153,11 @@ describe("logger", () => {
       ["Slack token", ["xoxb", "1234567890", "abcdefghijklmnop"].join("-")],
       ["PEM private key block", "-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAK\n-----END RSA PRIVATE KEY-----"]
     ])("redacts a %s found anywhere in the logged data", async (_label, secret) => {
-      const { log } = await import("~/platform/logger");
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-      log("tool_call", { input: { nested: [{ content: `before ${secret} after` }] } });
+      log.info("tool_call", { input: { nested: [{ content: `before ${secret} after` }] } });
 
       const written = JSON.parse(consoleSpy.mock.calls[0]?.[0] as string);
       expect(JSON.stringify(written)).not.toContain(secret);
@@ -106,11 +165,12 @@ describe("logger", () => {
     });
 
     test("truncates strings longer than the length cap instead of logging full file content", async () => {
-      const { log } = await import("~/platform/logger");
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
       const fullFileContent = "x".repeat(1000);
 
-      log("tool_call", { input: { file_path: "src/foo.ts", content: fullFileContent } });
+      log.info("tool_call", { input: { file_path: "src/foo.ts", content: fullFileContent } });
 
       const written = JSON.parse(consoleSpy.mock.calls[0]?.[0] as string);
       expect(written.input.file_path).toBe("src/foo.ts");
@@ -118,10 +178,11 @@ describe("logger", () => {
     });
 
     test("leaves short strings and non-string values unchanged", async () => {
-      const { log } = await import("~/platform/logger");
+      const { configureLogging } = await import("~/platform/logging");
+      configureLogging();
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-      log("tool_call", { input: { path: "src/foo.ts", count: 3, ok: true, missing: null } });
+      log.info("tool_call", { input: { path: "src/foo.ts", count: 3, ok: true, missing: null } });
 
       const written = JSON.parse(consoleSpy.mock.calls[0]?.[0] as string);
       expect(written.input).toEqual({ path: "src/foo.ts", count: 3, ok: true, missing: null });

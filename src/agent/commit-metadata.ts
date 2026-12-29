@@ -1,5 +1,6 @@
-import { log } from "~/platform/logger";
+import { getLogger } from "@logtape/logtape";
 
+const log = getLogger(["szumrak", "agent", "commit-metadata"]);
 const CONVENTIONAL_COMMIT_TYPES = [
   "feat",
   "fix",
@@ -91,7 +92,7 @@ export function parseCommitMetadata(finalMessage: string): CommitMetadata | unde
 
   const type = fields.type as ConventionalCommitType;
   if (!CONVENTIONAL_COMMIT_TYPES.includes(type) || !fields.subject || !fields.branch) {
-    log("commit_metadata_invalid", { fields });
+    log.warn("commit_metadata_invalid", { fields });
     return undefined;
   }
 
@@ -101,7 +102,7 @@ export function parseCommitMetadata(finalMessage: string): CommitMetadata | unde
     .replace(/^-+|-+$/g, "")
     .slice(0, 40);
   if (!branchSlug) {
-    log("commit_metadata_invalid", { fields });
+    log.warn("commit_metadata_invalid", { fields });
     return undefined;
   }
 

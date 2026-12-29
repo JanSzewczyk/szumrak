@@ -1,5 +1,7 @@
-import { log } from "~/platform/logger";
+import { getLogger } from "@logtape/logtape";
 import { octokit } from "./client";
+
+const log = getLogger(["szumrak", "github", "dedup"]);
 
 /**
  * Notion page 16's original design matches an existing open PR by
@@ -14,6 +16,6 @@ export async function findOpenPRForTask(owner: string, repo: string, task: strin
   if (!existing) {
     return null;
   }
-  log("task_already_handled", { url: existing.html_url });
+  log.info("task_already_handled", { url: existing.html_url });
   return existing.html_url;
 }

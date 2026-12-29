@@ -1,9 +1,11 @@
+import { getLogger } from "@logtape/logtape";
 import type { CommitMetadata } from "~/agent/commit-metadata";
 import { env } from "~/platform/env";
-import { log } from "~/platform/logger";
 import { octokit } from "./client";
 import { buildBranchName, buildCommitMessage, configureGitRemoteAuth, git } from "./git-operations";
 import { parseRepo } from "./repo";
+
+const log = getLogger(["szumrak", "github", "pull-requests"]);
 
 export async function commitAndOpenPR(
   taskSummary: string,
@@ -20,7 +22,7 @@ export async function commitAndOpenPR(
 
   const status = git(["status", "--porcelain"]);
   if (!status.trim()) {
-    log("no_changes");
+    log.info("no_changes");
     return null;
   }
 
@@ -51,7 +53,7 @@ export async function commitAndOpenPR(
     labels: ["ai-generated"]
   });
 
-  log("pr_created", { url: pr.data.html_url });
+  log.info("pr_created", { url: pr.data.html_url });
   return pr.data.html_url;
 }
 

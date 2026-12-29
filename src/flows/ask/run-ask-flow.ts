@@ -1,7 +1,9 @@
+import { getLogger } from "@logtape/logtape";
 import { runAgent } from "~/agent/run-agent";
-import { log } from "~/platform/logger";
 import { writeStepSummary } from "~/platform/summary";
 import type { FlowResult } from "~/types/flow-result";
+
+const log = getLogger(["szumrak", "flows", "ask"]);
 
 export interface AskFlowInput {
   question: string;
@@ -17,7 +19,7 @@ export async function runAskFlow({ question }: AskFlowInput): Promise<FlowResult
   const result = await runAgent(question, { readOnly: true });
 
   if (!result.succeeded) {
-    log("agent_run_failed", { finalMessage: result.finalMessage });
+    log.error("agent_run_failed", { finalMessage: result.finalMessage });
     writeStepSummary(`Could not answer the question: ${result.finalMessage.slice(0, 300)}`);
     return { succeeded: false };
   }

@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
+import { getLogger } from "@logtape/logtape";
 import { passthroughEnv } from "~/agent/agent-auth";
-import { log } from "~/platform/logger";
 import { SkillWorkflowSetupError } from "./errors";
+
+const log = getLogger(["szumrak", "flows", "skill-workflow", "setup"]);
 
 const SETUP_COMMAND_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -26,7 +28,7 @@ function outputOf(err: unknown): string {
  */
 export function runSkillWorkflowSetup(commands: Array<string>, workspacePath: string): void {
   for (const command of commands) {
-    log("skill_workflow_setup_start", { command });
+    log.info("skill_workflow_setup_start", { command });
     try {
       const output = execFileSync("sh", ["-c", command], {
         cwd: workspacePath,
@@ -34,10 +36,10 @@ export function runSkillWorkflowSetup(commands: Array<string>, workspacePath: st
         stdio: "pipe",
         timeout: SETUP_COMMAND_TIMEOUT_MS
       });
-      log("skill_workflow_setup_done", { command, output: output.toString() });
+      log.info("skill_workflow_setup_done", { command, output: output.toString() });
     } catch (err) {
       const output = outputOf(err);
-      log("skill_workflow_setup_failed", { command, error: String(err), output });
+      log.error("skill_workflow_setup_failed", { command, error: err, output });
       throw new SkillWorkflowSetupError(`Setup command \`${command}\` failed:\n${output.slice(-1500)}`);
     }
   }

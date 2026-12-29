@@ -1,9 +1,5 @@
 import { parseCommitMetadata } from "~/agent/commit-metadata";
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
-}));
-
 describe("parseCommitMetadata", () => {
   beforeEach(() => {
     vi.clearAllMocks();

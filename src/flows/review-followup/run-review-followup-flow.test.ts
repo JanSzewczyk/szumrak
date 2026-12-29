@@ -34,10 +34,6 @@ vi.mock("~/github/pull-requests", () => ({
   postPrComment: vi.fn()
 }));
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
-}));
-
 vi.mock("~/platform/summary", () => ({
   writeStepSummary: vi.fn()
 }));

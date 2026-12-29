@@ -536,7 +536,7 @@ szumrak/
 │   │   └── run-info.ts                     # cost/round table appended to the PR body
 │   └── platform/                    # cross-cutting infra: env, logging, CI step summaries
 │       ├── env.ts                     # Zod + T3 Env — the single source of validated configuration
-│       ├── logger.ts                   # structured JSONL logging
+│       ├── logging.ts                  # LogTape configuration: structured, redacted JSONL
 │       └── summary.ts                   # GITHUB_STEP_SUMMARY writer
 ├── target-repo-templates/         # files meant to be copied INTO the target repo, not consumed here
 │   ├── CLAUDE.md
@@ -589,6 +589,7 @@ See [`CLAUDE.md`](./CLAUDE.md) for the full execution flow through these modules
 [![Claude Agent SDK](https://img.shields.io/github/package-json/dependency-version/JanSzewczyk/szumrak/@anthropic-ai/claude-agent-sdk?label=Claude%20Agent%20SDK)](https://docs.claude.com/en/api/agent-sdk/overview)
 [![Octokit](https://img.shields.io/github/package-json/dependency-version/JanSzewczyk/szumrak/@octokit/rest?logo=github&logoColor=white&label=Octokit)](https://github.com/octokit/rest.js)
 [![T3 Env](https://img.shields.io/github/package-json/dependency-version/JanSzewczyk/szumrak/@t3-oss/env-core?label=T3%20Env)](https://env.t3.gg/)
+[![LogTape](https://img.shields.io/github/package-json/dependency-version/JanSzewczyk/szumrak/@logtape/logtape?label=LogTape)](https://logtape.org/)
 [![Zod](https://img.shields.io/github/package-json/dependency-version/JanSzewczyk/szumrak/zod?logo=zod&logoColor=white&label=Zod)](https://zod.dev/)
 [![tsx](https://img.shields.io/github/package-json/dependency-version/JanSzewczyk/szumrak/tsx?label=tsx)](https://tsx.is/)
 

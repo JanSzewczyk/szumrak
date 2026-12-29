@@ -1,6 +1,6 @@
 import { type McpServerConfig, type OutputFormat, query } from "@anthropic-ai/claude-agent-sdk";
+import { getLogger } from "@logtape/logtape";
 import { env } from "~/platform/env";
-import { log } from "~/platform/logger";
 import { TargetRepoPath } from "~/platform/target-repo-layout";
 import { SZUMRAK_VERSION } from "~/platform/version";
 import { resolveAgentAuth } from "./agent-auth";
@@ -13,6 +13,8 @@ import {
   parseCommitMetadata
 } from "./commit-metadata";
 import { checkHookHealth } from "./hook-preflight";
+
+const log = getLogger(["szumrak", "agent", "run"]);
 
 export interface AgentToolCall {
   name: string;
@@ -104,7 +106,7 @@ function findUnusableMcpServers(
 export async function runAgent(task: string, options?: RunAgentOptions): Promise<AgentRunResult> {
   const hookHealth = checkHookHealth(env.WORKSPACE_PATH);
   if (hookHealth.total > 0 && hookHealth.failed.length === hookHealth.total) {
-    log("hook_preflight_all_failed", { failed: hookHealth.failed });
+    log.error("hook_preflight_all_failed", { failed: hookHealth.failed });
     return {
       toolCalls: [],
       finalMessage: `Every hook command in this repo's ${TargetRepoPath.SETTINGS} failed a syntax pre-flight check — aborting before the agent starts.`,
@@ -112,7 +114,7 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
     };
   }
   if (hookHealth.failed.length > 0) {
-    log("hook_preflight_warning", { failed: hookHealth.failed });
+    log.warn("hook_preflight_warning", { failed: hookHealth.failed });
   }
 
   const toolCalls: Array<AgentToolCall> = [];
@@ -129,7 +131,7 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
   const maxDurationMs = options?.maxDurationMs ?? env.MAX_DURATION_MS;
   const requiredMcpServers = Object.keys(options?.mcpServers ?? {});
 
-  log("agent_start", {
+  log.info("agent_start", {
     authMethod: auth.method,
     szumrakVersion: SZUMRAK_VERSION,
     mode: env.MODE,
@@ -229,7 +231,7 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
         if (block.type === "tool_use") {
           const toolCall = { name: block.name, input: block.input as Record<string, unknown> };
           toolCalls.push(toolCall);
-          log("tool_call", toolCall);
+          log.debug("tool_call", toolCall);
 
           const signature = `${toolCall.name}:${JSON.stringify(toolCall.input)}`;
           if (signature === lastToolCallSignature) {
@@ -241,7 +243,7 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
 
           if (repeatedToolCallCount >= REPEATED_ACTION_LIMIT) {
             loopDetected = { toolName: toolCall.name, input: toolCall.input, occurrences: repeatedToolCallCount };
-            log("repeated_action_loop_detected", loopDetected);
+            log.warn("repeated_action_loop_detected", loopDetected);
             break messageLoop;
           }
         }
@@ -250,9 +252,9 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
           textBlocks.push(block.text);
         }
       }
-      log("agent_message", { type: message.type, text: textBlocks.join("\n") || undefined });
+      log.debug("agent_message", { type: message.type, text: textBlocks.join("\n") || undefined });
     } else if (message.type === "user") {
-      log("agent_message", { type: message.type, content: message.message.content });
+      log.debug("agent_message", { type: message.type, content: message.message.content });
     } else if (message.type === "system" && "subtype" in message && HOOK_SUBTYPES.has(message.subtype)) {
       const hookMessage = message as unknown as {
         subtype: string;
@@ -264,7 +266,7 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
         exit_code?: number;
         outcome?: string;
       };
-      log("hook_event", {
+      log.debug("hook_event", {
         subtype: hookMessage.subtype,
         hookId: hookMessage.hook_id,
         hookName: hookMessage.hook_name,
@@ -275,7 +277,7 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
         outcome: hookMessage.outcome
       });
     } else if (message.type === "system" && "subtype" in message && message.subtype === "init") {
-      log("agent_init", {
+      log.info("agent_init", {
         model: message.model,
         claudeCodeVersion: message.claude_code_version,
         apiKeySource: message.apiKeySource,
@@ -294,11 +296,11 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
 
       unusableMcpServers = findUnusableMcpServers(requiredMcpServers, message.mcp_servers);
       if (unusableMcpServers.length > 0) {
-        log("required_mcp_unavailable", { servers: unusableMcpServers });
+        log.error("required_mcp_unavailable", { servers: unusableMcpServers });
         break;
       }
     } else {
-      log("agent_message", { type: message.type, ...("subtype" in message ? { subtype: message.subtype } : {}) });
+      log.debug("agent_message", { type: message.type, ...("subtype" in message ? { subtype: message.subtype } : {}) });
     }
 
     if (message.type === "result") {
@@ -311,7 +313,7 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
       if ("result" in message && typeof message.result === "string") {
         finalMessage = message.result;
       }
-      log("agent_result", {
+      log.info("agent_result", {
         subtype: message.subtype,
         isError: message.is_error,
         totalCostUsd: message.total_cost_usd,
@@ -321,7 +323,7 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
     }
 
     if (Date.now() - startedAt > maxDurationMs) {
-      log("agent_timeout", { elapsedMs: Date.now() - startedAt });
+      log.error("agent_timeout", { elapsedMs: Date.now() - startedAt });
       throw new Error("Agent exceeded max duration");
     }
   }
@@ -345,7 +347,7 @@ export async function runAgent(task: string, options?: RunAgentOptions): Promise
    */
   const displayMessage = finalMessage.replace(COMMIT_BLOCK_PATTERN, "").trim();
 
-  log("agent_end", { toolCallCount: toolCalls.length, succeeded, finalMessage: displayMessage, commitMetadata });
+  log.info("agent_end", { toolCallCount: toolCalls.length, succeeded, finalMessage: displayMessage, commitMetadata });
 
   return {
     toolCalls,

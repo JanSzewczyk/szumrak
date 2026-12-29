@@ -4,14 +4,10 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { AgentAuthMethod } from "~/agent/agent-auth";
 import { checkHookHealth } from "~/agent/hook-preflight";
 import { runAgent } from "~/agent/run-agent";
-import { log } from "~/platform/logger";
+import { recordLogs } from "~/test/record-logs";
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   query: vi.fn()
-}));
-
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
 }));
 
 vi.mock("node:fs", () => ({
@@ -26,7 +22,7 @@ vi.mock("~/agent/hook-preflight", () => ({
 const mockedQuery = vi.mocked(query);
 const mockedExistsSync = vi.mocked(existsSync);
 const mockedReadFileSync = vi.mocked(readFileSync);
-const mockedLog = vi.mocked(log);
+const logs = recordLogs();
 const mockedCheckHookHealth = vi.mocked(checkHookHealth);
 
 const CONFIG_PATH = join("/workspace", ".szumrak", "config.json");
@@ -113,10 +109,9 @@ describe("runAgent", () => {
     const options = mockedQuery.mock.calls[0]?.[0].options;
     expect(options?.env?.CLAUDE_CODE_OAUTH_TOKEN).toBe("sk-ant-oat01-test-token");
     expect(options?.env).not.toHaveProperty("ANTHROPIC_API_KEY");
-    expect(mockedLog).toHaveBeenCalledWith(
-      "agent_start",
-      expect.objectContaining({ authMethod: AgentAuthMethod.OAUTH_TOKEN })
-    );
+    expect(logs.find({ message: "agent_start" })?.properties).toMatchObject({
+      authMethod: AgentAuthMethod.OAUTH_TOKEN
+    });
   });
 
   test("sets excludeDynamicSections so the static system-prompt prefix stays cross-run cacheable", async () => {
@@ -325,16 +320,13 @@ describe("runAgent", () => {
 
     await runAgent("task");
 
-    expect(mockedLog).toHaveBeenCalledWith(
-      "hook_event",
-      expect.objectContaining({
-        subtype: "hook_response",
-        hookName: "format-prettier",
-        hookEvent: "PostToolUse",
-        stdout: "formatted 1 file",
-        outcome: "success"
-      })
-    );
+    expect(logs.find({ message: "hook_event" })?.properties).toMatchObject({
+      subtype: "hook_response",
+      hookName: "format-prettier",
+      hookEvent: "PostToolUse",
+      stdout: "formatted 1 file",
+      outcome: "success"
+    });
   });
 
   test("wires a trailing commit block into result.commitMetadata and strips it from finalMessage", async () => {
@@ -465,10 +457,9 @@ describe("runAgent", () => {
 
       expect(mockedQuery).toHaveBeenCalled();
       expect(result.succeeded).toBe(true);
-      expect(mockedLog).toHaveBeenCalledWith(
-        "hook_preflight_warning",
-        expect.objectContaining({ failed: [{ event: "PostToolUse", command: "b" }] })
-      );
+      expect(logs.find({ message: "hook_preflight_warning" })?.properties).toMatchObject({
+        failed: [{ event: "PostToolUse", command: "b" }]
+      });
     });
 
     test("proceeds silently when no hooks are configured", async () => {
@@ -478,7 +469,7 @@ describe("runAgent", () => {
       await runAgent("task");
 
       expect(mockedQuery).toHaveBeenCalled();
-      expect(mockedLog).not.toHaveBeenCalledWith("hook_preflight_warning", expect.anything());
+      expect(logs.find({ message: "hook_preflight_warning" })).toBeUndefined();
     });
 
     test("also runs the check for a readOnly call", async () => {
@@ -665,7 +656,7 @@ describe("runAgent", () => {
 
         expect(result.succeeded).toBe(false);
         expect(result.finalMessage).toContain(`atlassian (${status})`);
-        expect(mockedLog).toHaveBeenCalledWith("required_mcp_unavailable", expect.anything());
+        expect(logs.find({ message: "required_mcp_unavailable" })).toBeDefined();
       }
     );
 
