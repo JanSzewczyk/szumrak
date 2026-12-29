@@ -8,7 +8,7 @@ import { runSkillWorkflowFlow, withEntrySkill } from "~/flows/skill-workflow/run
 import { runSkillWorkflowSetup } from "~/flows/skill-workflow/setup";
 import { createScopedInstallationToken } from "~/github/client";
 import { configureGitRemoteAuth } from "~/github/git-operations";
-import { registerSecretValues } from "~/platform/logger";
+import { registerSecretValues } from "~/platform/logging";
 import { writeStepSummary } from "~/platform/summary";
 import { TargetRepoPath } from "~/platform/target-repo-layout";
 import { agentRunResultBuilder } from "~/test/builders/agent-run-result.builder";
@@ -35,8 +35,7 @@ vi.mock("~/github/git-operations", () => ({
   configureGitRemoteAuth: vi.fn()
 }));
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn(),
+vi.mock("~/platform/logging", () => ({
   registerSecretValues: vi.fn()
 }));
 

@@ -7,10 +7,6 @@ vi.mock("~/github/client", () => ({
   }
 }));
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
-}));
-
 const mockedPullsList = vi.mocked(octokit.pulls.list);
 
 describe("findOpenPRForTask", () => {

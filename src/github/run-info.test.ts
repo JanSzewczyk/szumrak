@@ -1,9 +1,5 @@
 import { appendRunInfo, parseSzumrakMeta } from "~/github/run-info";
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
-}));
-
 const BASE_BODY = "Task:\nAdd a test\n\nGenerated automatically by Szumrak.\n\nModel summary:\ndone";
 
 beforeEach(() => {

@@ -1,3 +1,4 @@
+import { getLogger } from "@logtape/logtape";
 import type { AgentRunResult } from "~/agent/run-agent";
 import { runAgent } from "~/agent/run-agent";
 import { octokit } from "~/github/client";
@@ -5,7 +6,6 @@ import { changedFilesWithContent, checkoutExistingBranch, pushFollowUpCommit } f
 import { postPrComment } from "~/github/pull-requests";
 import { appendRunInfo, parseSzumrakMeta, type SzumrakMeta } from "~/github/run-info";
 import { env } from "~/platform/env";
-import { log } from "~/platform/logger";
 import { writeStepSummary } from "~/platform/summary";
 import type { FlowResult } from "~/types/flow-result";
 import {
@@ -15,6 +15,8 @@ import {
   MAX_REVIEW_ROUNDS,
   updateRoundLabel
 } from "./review-rounds";
+
+const log = getLogger(["szumrak", "flows", "review-followup"]);
 
 export interface ReviewFollowUpFlowInput {
   owner: string;
@@ -42,7 +44,7 @@ async function updateSzumrakMeta(
     numTurns: result.numTurns
   });
   await octokit.pulls.update({ owner, repo, pull_number: prNumber, body }).catch((err) => {
-    log("szumrak_meta_update_failed", { prNumber, error: String(err) });
+    log.warn("szumrak_meta_update_failed", { prNumber, error: err });
   });
 }
 
@@ -65,7 +67,7 @@ export async function runReviewFollowUp({
   const round = getRoundCount(pr.labels);
 
   if (round >= MAX_REVIEW_ROUNDS) {
-    log("review_round_limit_exceeded", { prNumber, round });
+    log.warn("review_round_limit_exceeded", { prNumber, round });
     writeStepSummary(`PR #${prNumber} hit the ${MAX_REVIEW_ROUNDS}-round automatic review limit — needs a human.`, "⚠️");
     return { succeeded: false };
   }
@@ -88,7 +90,7 @@ export async function runReviewFollowUp({
   const previousMeta = parseSzumrakMeta(pr.body ?? "");
   const result = await runAgent(followUpTask);
   if (!result.succeeded) {
-    log("review_followup_failed", { prNumber, finalMessage: result.finalMessage });
+    log.error("review_followup_failed", { prNumber, finalMessage: result.finalMessage });
     writeStepSummary(
       `Follow-up for PR #${prNumber} did not complete successfully: ${result.finalMessage.slice(0, 300)}`
     );
@@ -99,14 +101,14 @@ export async function runReviewFollowUp({
         prNumber,
         `Szumrak stopped this follow-up round after repeating the same "${result.loopDetected.toolName}" call ${result.loopDetected.occurrences} times in a row and appears stuck.`
       ).catch((err) => {
-        log("post_pr_comment_failed", { prNumber, error: String(err) });
+        log.warn("post_pr_comment_failed", { prNumber, error: err });
       });
     }
     return { succeeded: false };
   }
 
   if (env.DRY_RUN) {
-    log("dry_run_active", { note: "Follow-up changes left on disk; no commit or push." });
+    log.info("dry_run_active", { note: "Follow-up changes left on disk; no commit or push." });
     return { succeeded: true };
   }
 
@@ -114,7 +116,7 @@ export async function runReviewFollowUp({
 
   const pushed = pushFollowUpCommit(originalTask, result.commitMetadata);
   if (!pushed) {
-    log("review_followup_no_changes", { prNumber });
+    log.info("review_followup_no_changes", { prNumber });
     return { succeeded: true };
   }
 

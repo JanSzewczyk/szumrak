@@ -7,10 +7,6 @@ vi.mock("node:fs", () => ({
   readFileSync: vi.fn()
 }));
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
-}));
-
 const mockedExistsSync = vi.mocked(existsSync);
 const mockedReadFileSync = vi.mocked(readFileSync);
 

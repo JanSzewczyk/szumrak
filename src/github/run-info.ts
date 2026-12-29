@@ -1,5 +1,6 @@
-import { log } from "~/platform/logger";
+import { getLogger } from "@logtape/logtape";
 
+const log = getLogger(["szumrak", "github", "run-info"]);
 export interface RunInfoRound {
   round: number;
   costUsd?: number;
@@ -35,7 +36,7 @@ export function parseSzumrakMeta(prBody: string): SzumrakMeta | undefined {
     }
     return { v: 1, totalCostUsd: parsed.totalCostUsd, rounds: parsed.rounds };
   } catch (err) {
-    log("szumrak_meta_invalid", { error: String(err) });
+    log.warn("szumrak_meta_invalid", { error: err });
     return undefined;
   }
 }

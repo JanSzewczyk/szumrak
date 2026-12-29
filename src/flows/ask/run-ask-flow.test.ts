@@ -17,9 +17,9 @@
 import { runAgent } from "~/agent/run-agent";
 import { runAskFlow } from "~/flows/ask/run-ask-flow";
 import { commitAndOpenPR } from "~/github/pull-requests";
-import { log } from "~/platform/logger";
 import { writeStepSummary } from "~/platform/summary";
 import { agentRunResultBuilder } from "~/test/builders/agent-run-result.builder";
+import { recordLogs } from "~/test/record-logs";
 
 vi.mock("~/agent/run-agent", () => ({
   runAgent: vi.fn()
@@ -29,17 +29,13 @@ vi.mock("~/github/pull-requests", () => ({
   commitAndOpenPR: vi.fn()
 }));
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
-}));
-
 vi.mock("~/platform/summary", () => ({
   writeStepSummary: vi.fn()
 }));
 
 const mockedRunAgent = vi.mocked(runAgent);
 const mockedCommitAndOpenPR = vi.mocked(commitAndOpenPR);
-const mockedLog = vi.mocked(log);
+const logs = recordLogs();
 const mockedWriteStepSummary = vi.mocked(writeStepSummary);
 
 describe("runAskFlow", () => {
@@ -95,7 +91,7 @@ describe("runAskFlow", () => {
     const result = await runAskFlow({ question: "What does this repo do?" });
 
     expect(result).toEqual({ succeeded: false });
-    expect(mockedLog).toHaveBeenCalled();
+    expect(logs.find({ level: "error", message: "agent_run_failed" })).toBeDefined();
     expect(mockedWriteStepSummary).toHaveBeenCalled();
     expect(mockedCommitAndOpenPR).not.toHaveBeenCalled();
   });

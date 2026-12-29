@@ -237,7 +237,7 @@ export const env = createEnv({
   onValidationError: reportInvalidEnv,
   /**
    * Lets unit tests import modules that transitively pull in `env`
-   * (github/git-operations.ts, agent/run-agent.ts, platform/logger.ts)
+   * (github/git-operations.ts, agent/run-agent.ts, platform/logging.ts)
    * without setting every required var or risking the process.exit(1)
    * above. Set by vitest.config.ts; never set this in a real run — it
    * defeats the whole point of validating configuration.

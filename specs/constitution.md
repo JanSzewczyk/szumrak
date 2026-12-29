@@ -20,7 +20,7 @@
 - **Database:** none
 - **Tests:** Vitest (`src/**/*.test.ts`), `SKIP_ENV_VALIDATION=true` set in `vitest.config.ts`
 - **Lint / format:** Biome (`biome check .`)
-- **Other notable libs:** Zod + `@t3-oss/env-core` for env validation, `mimicry-js`/`@faker-js/faker` for test data, `semantic-release` for releases
+- **Other notable libs:** Zod + `@t3-oss/env-core` for env validation, LogTape (`@logtape/logtape`) for logging, `mimicry-js`/`@faker-js/faker` for test data, `semantic-release` for releases
 
 **Why this stack:** Szumrak is the engine of an autonomous agent that runs the Claude Agent SDK
 against a separate target repository, lets the model make edits, then commits/pushes and opens a
@@ -165,10 +165,10 @@ if (process.env.MODE === "runner") { ... }
 > the target repo's `.claude/skills/`, load its `CLAUDE.md`, and load its `settings.json` hooks. A
 > developer's machine-local settings (`'user'`/`'local'`) must never steer an unattended CI run.
 
-> ### DO NOT bypass `platform/logger.ts`'s `log()` with a raw `console.log`/`appendFileSync`
+> ### DO NOT bypass the LogTape logger (`platform/logging.ts`) with a raw `console.log`/`appendFileSync`
 >
 > **Why:** `agent-run.jsonl` is uploaded as a CI artifact readable by anyone with repo/Actions
-> access. `log()` runs `sanitizeValue()` (redacts `sk-ant-`, `AKIA`, `ghp_`/`github_pat_`,
+> access. Its sinks run `sanitizeValue()` (redacts `sk-ant-`, `AKIA`, `ghp_`/`github_pat_`,
 > Google/Slack keys, PEM blocks; truncates long strings) on every logged value before it's written
 > — skipping it risks leaking a hardcoded key the agent read mid-run into a public-ish artifact.
 

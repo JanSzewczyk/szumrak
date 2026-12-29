@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { getLogger } from "@logtape/logtape";
 import type { CommitMetadata } from "~/agent/commit-metadata";
 import { env } from "~/platform/env";
-import { log } from "~/platform/logger";
 import { getInstallationToken } from "./client";
+
+const log = getLogger(["szumrak", "github", "git"]);
 
 /**
  * Falls back to the old behavior (always "chore(agent): <task text>") when
@@ -38,7 +40,7 @@ export function buildBranchName(commitMetadata: CommitMetadata | undefined): str
  * `$()`, backticks, etc.).
  */
 export function git(args: Array<string>): string {
-  log("git", { args });
+  log.debug("git", { args });
   return execFileSync("git", args, { cwd: env.WORKSPACE_PATH, encoding: "utf-8" });
 }
 
@@ -58,7 +60,7 @@ export async function configureGitRemoteAuth(owner: string, repo: string, scoped
   const token = scopedToken ?? (await getInstallationToken());
   const authedUrl = `https://x-access-token:${token}@github.com/${owner}/${repo}.git`;
   execFileSync("git", ["remote", "set-url", "origin", authedUrl], { cwd: env.WORKSPACE_PATH });
-  log("git", { args: ["remote", "set-url", "origin", "<redacted>"] });
+  log.debug("git", { args: ["remote", "set-url", "origin", "<redacted>"] });
 }
 
 /**
@@ -149,7 +151,7 @@ export function changedFilesWithContent(baseBranch = "origin/main"): string {
 export function pushFollowUpCommit(taskSummary: string, commitMetadata?: CommitMetadata): boolean {
   const status = git(["status", "--porcelain"]);
   if (!status.trim()) {
-    log("no_changes");
+    log.info("no_changes");
     return false;
   }
 

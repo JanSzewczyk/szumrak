@@ -6,10 +6,6 @@ vi.mock("node:child_process", () => ({
   execFileSync: vi.fn()
 }));
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
-}));
-
 const mockedExecFileSync = vi.mocked(execFileSync);
 
 function commandFailure(stderr: string) {

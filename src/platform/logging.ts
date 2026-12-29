@@ -1,14 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { configureSync, type LogRecord } from "@logtape/logtape";
 import { env } from "~/platform/env";
-
-/**
- * Derived from WORKSPACE_PATH by default (not hardcoded to "/workspace"):
- * otherwise, in Level 1 testing (no Docker, WORKSPACE_PATH pointing at a
- * local checkout), the write would fail silently in the try/catch below and
- * drop the logs in exactly the scenario they are meant to serve.
- */
-const LOG_PATH = env.AGENT_LOG_PATH ?? join(env.WORKSPACE_PATH, "agent-run.jsonl");
 
 /**
  * agent-run.jsonl is uploaded as a CI artifact (readable by anyone with
@@ -77,6 +70,14 @@ function sanitizeValue(value: unknown): unknown {
   if (typeof value === "string") {
     return truncate(redactSecrets(value));
   }
+  if (value instanceof Error) {
+    /**
+     * An Error's own fields aren't enumerable, so it would be written as `{}`. Only these four are kept:
+     * the extra fields of an Octokit error hold the request with its headers.
+     */
+    const { name, message, stack, cause } = value;
+    return sanitizeObject({ name, message, stack, cause });
+  }
   if (Array.isArray(value)) {
     return value.map(sanitizeValue);
   }
@@ -90,12 +91,40 @@ function sanitizeObject(data: Record<string, unknown>): Record<string, unknown> 
   return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, sanitizeValue(value)]));
 }
 
-export function log(event: string, data: Record<string, unknown> = {}) {
-  const entry = JSON.stringify({ ts: new Date().toISOString(), event, ...sanitizeObject(data) });
-  console.log(entry);
-  try {
-    appendFileSync(LOG_PATH, `${entry}\n`);
-  } catch {
-    /** Failing to write the file must never crash the agent. */
-  }
+function toJsonLine({ timestamp, level, category, rawMessage, properties }: LogRecord): string {
+  const recordFields = { ts: new Date(timestamp).toISOString(), level, logger: category.join("."), event: rawMessage };
+  /** Spread twice: first for the order of the fields, last so that logged data can't overwrite them. */
+  return JSON.stringify({ ...recordFields, ...sanitizeObject(properties), ...recordFields });
+}
+
+/**
+ * The only place that configures LogTape; `index.ts` calls it before anything logs. Modules get their
+ * logger with `getLogger(["szumrak", "<folder>", "<module>"])` and stay silent until this has run, so a
+ * unit test needs no logger mock.
+ *
+ * Every record goes to stdout and to agent-run.jsonl. A sink that throws (an unwritable path) never
+ * crashes the agent: LogTape reports it through its meta logger, on stdout.
+ */
+export function configureLogging(): void {
+  /**
+   * Derived from WORKSPACE_PATH by default (not hardcoded to "/workspace"), so Level 1 testing (no
+   * Docker, WORKSPACE_PATH pointing at a local checkout) keeps its log too.
+   */
+  const logPath = env.AGENT_LOG_PATH ?? join(env.WORKSPACE_PATH, "agent-run.jsonl");
+
+  configureSync({
+    reset: true,
+    sinks: {
+      stdout: (record) => console.log(toJsonLine(record)),
+      /**
+       * Opens the file on every record instead of using a buffered file sink: `process.exit()` can follow
+       * any log call, and the agent may delete the file mid-run (`git clean`).
+       */
+      file: (record) => appendFileSync(logPath, `${toJsonLine(record)}\n`)
+    },
+    loggers: [
+      { category: "szumrak", lowestLevel: "debug", sinks: ["stdout", "file"] },
+      { category: ["logtape", "meta"], lowestLevel: "warning", sinks: ["stdout"] }
+    ]
+  });
 }

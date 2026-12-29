@@ -17,10 +17,6 @@ vi.mock("~/github/client", () => ({
   getInstallationToken: vi.fn().mockResolvedValue("test-installation-token")
 }));
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
-}));
-
 const mockedExecFileSync = vi.mocked(execFileSync);
 const mockedPullsCreate = vi.mocked(octokit.pulls.create);
 const mockedAddLabels = vi.mocked(octokit.issues.addLabels);

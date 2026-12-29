@@ -10,10 +10,6 @@ vi.mock("~/github/client", () => ({
   getInstallationToken: vi.fn().mockResolvedValue("test-installation-token")
 }));
 
-vi.mock("~/platform/logger", () => ({
-  log: vi.fn()
-}));
-
 const mockedExecFileSync = vi.mocked(execFileSync);
 
 describe("checkoutExistingBranch", () => {

@@ -96,7 +96,7 @@ WORKSPACE_PATH=/path/to/target-repo TASK="..." DRY_RUN=true ANTHROPIC_API_KEY=sk
 - **`Mode.ASK`** (`MODE=ask`) — `flows/ask/run-ask-flow.ts`: `runAgent(question, { readOnly: true
   })` → on success, `writeStepSummary(result.finalMessage, "✅")`; on failure, logs
   `agent_run_failed` and writes a truncated failure summary. Never calls `commitAndOpenPR` or
-  touches `github/` at all — the whole flow is `agent/run-agent.ts` + `platform/logger.ts` +
+  touches `github/` at all — the whole flow is `agent/run-agent.ts` + `platform/logging.ts` +
   `platform/summary.ts`, independent of the runner flow's verify/PR gate. `TASK` is not required
   in this mode; `QUESTION` (max 1000 chars) is, instead. `readOnly: true` makes `run-agent.ts`
   force `permissionMode: "default"` (not `acceptEdits`), restrict tools to
@@ -217,8 +217,13 @@ WORKSPACE_PATH=/path/to/target-repo TASK="..." DRY_RUN=true ANTHROPIC_API_KEY=sk
   `.claude/skills/`, `.mcp.json`), always `/`-separated so the same string works in `join()`, SDK permission rules and
   prompt text. Never hardcode those paths elsewhere: the skill-workflow deny list is built from
   them, so a path that drifted from its loader would stop being protected without any error.
-- **`platform/logger.ts`** appends JSONL events to `<WORKSPACE_PATH>/agent-run.jsonl` (uploaded as a
-  CI artifact) — see the secret-redaction invariant below.
+- **`platform/logging.ts`** configures LogTape (`configureLogging()`, called once by `index.ts`): every
+  record goes to stdout and to `<WORKSPACE_PATH>/agent-run.jsonl` (uploaded as a CI artifact) as
+  `{ ts, level, logger, event, ...data }` — see the secret-redaction invariant below. A module logs
+  through `const log = getLogger(["szumrak", "<folder>", "<module>"])`: the event name is the message
+  (`log.warn("agent_config_invalid", { path, error })`), a caught error goes in `error` as is. In unit
+  tests LogTape is unconfigured and silent, so don't mock it; a test that asserts on logs uses
+  `recordLogs()` from `src/test/record-logs.ts`.
 - **`platform/summary.ts`** (`writeStepSummary`) writes failure-only lines to `GITHUB_STEP_SUMMARY`
   when set, so a failed run is visible on the target repo's GH Actions job summary page without an
   `issue_comment` trigger to post a PR/issue comment against (see Notion page 14 vs. the current
@@ -281,11 +286,11 @@ required, the OAuth token wins — see `agent/agent-auth.ts`), `DRY_RUN`, `AGENT
   gate (see above), not as an SDK hook. `includeHookEvents: true` makes the target repo's hooks
   observable in `agent-run.jsonl` (see `agent/run-agent.ts` above) since they'd otherwise run
   silently in the SDK subprocess. Don't reintroduce a Szumrak-side `hooks` option on `query()`.
-- **`platform/logger.ts` redacts secret patterns and truncates long strings before anything is
+- **`platform/logging.ts` redacts secret patterns and truncates long strings before anything is
   written.** `agent-run.jsonl` is uploaded as a CI artifact readable by anyone with repo/Actions
   access, so `sanitizeValue()` (regexes for `sk-ant-`, `AKIA`, `ghp_`/`github_pat_`, Google/Slack
-  keys, PEM blocks; 500-char truncation) runs on every logged value. Don't bypass `log()` with a
-  raw `console.log`/`appendFileSync` for tool inputs/outputs, and don't remove this when touching
+  keys, PEM blocks; 500-char truncation) runs on every logged value. Don't bypass the LogTape
+  logger with a raw `console.log`/`appendFileSync` for tool inputs/outputs, and don't remove this when touching
   the logger — it's the only thing standing between a hardcoded key the agent reads and a
   public-ish CI artifact.
 - **Every env var is read through `env` from `platform/env.ts` — never `process.env.X` directly in

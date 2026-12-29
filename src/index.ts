@@ -1,17 +1,22 @@
+import { getLogger } from "@logtape/logtape";
 import { flowRegistry } from "./flows/registry";
 import { parseRepo } from "./github/repo";
 import { env } from "./platform/env";
-import { log } from "./platform/logger";
+import { configureLogging } from "./platform/logging";
 import { writeStepSummary } from "./platform/summary";
 import { Mode } from "./types/mode";
 
+const log = getLogger(["szumrak", "main"]);
+
 /** Entrypoint — reads validated env, logs the run, and dispatches to a flow by `MODE`. */
 async function main() {
+  configureLogging();
+
   /**
    * First thing logged, before any guard can exit — records how this run was
    * invoked (mode + the non-secret parameters that shape it) even if it goes
    * on to fail a guard below. Never logs TASK/REVIEW_FEEDBACK content or any
-   * credential; log() would redact/truncate them anyway (platform/logger.ts),
+   * credential; the log sinks would redact/truncate them anyway (platform/logging.ts),
    * but keeping secrets out of the call entirely is the safer default.
    * env.TASK/PR_NUMBER/REVIEW_FEEDBACK only exist on one branch of env's
    * MODE-discriminated type each (see platform/env.ts) — `in` narrows per
@@ -19,7 +24,7 @@ async function main() {
    * branch doesn't declare, so e.g. "TASK" in env is false, not just
    * unnarrowed, on the review-followup branch.
    */
-  log("run_started", {
+  log.info("run_started", {
     mode: env.MODE,
     dryRun: env.DRY_RUN,
     workspacePath: env.WORKSPACE_PATH,
@@ -84,7 +89,7 @@ async function main() {
       }
     }
   } catch (err) {
-    log("fatal_error", { error: String(err) });
+    log.fatal("fatal_error", { error: err });
     console.error(err);
     writeStepSummary(`Fatal error: ${String(err).slice(0, 300)}`);
     process.exit(1);

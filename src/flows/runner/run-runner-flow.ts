@@ -1,3 +1,4 @@
+import { getLogger } from "@logtape/logtape";
 import { loadAgentConfig } from "~/agent/agent-config";
 import { runAgent } from "~/agent/run-agent";
 import { runVerifyCommands } from "~/agent/verify";
@@ -6,9 +7,10 @@ import { commitAndOpenPR } from "~/github/pull-requests";
 import { parseRepo } from "~/github/repo";
 import { appendRunInfo } from "~/github/run-info";
 import { env } from "~/platform/env";
-import { log } from "~/platform/logger";
 import { writeStepSummary } from "~/platform/summary";
 import type { FlowResult } from "~/types/flow-result";
+
+const log = getLogger(["szumrak", "flows", "runner"]);
 
 export interface RunnerFlowInput {
   task: string;
@@ -43,7 +45,7 @@ export async function runRunnerFlow({ task }: RunnerFlowInput): Promise<FlowResu
   const result = await runAgent(task);
 
   if (!result.succeeded) {
-    log("agent_run_failed", { finalMessage: result.finalMessage });
+    log.error("agent_run_failed", { finalMessage: result.finalMessage });
     console.error("The agent did not complete the task successfully.");
     writeStepSummary(`Task did not complete successfully: ${result.finalMessage.slice(0, 300)}`);
     return { succeeded: false };
@@ -59,7 +61,7 @@ export async function runRunnerFlow({ task }: RunnerFlowInput): Promise<FlowResu
   if (verify && verify.length > 0) {
     const outcome = runVerifyCommands(verify, env.WORKSPACE_PATH);
     if (!outcome.passed) {
-      log("verify_gate_failed", { report: outcome.report });
+      log.error("verify_gate_failed", { report: outcome.report });
       console.error(`Verification failed after the agent run:\n${outcome.report}`);
       writeStepSummary(`Verification failed after the agent run:\n\n\`\`\`\n${outcome.report.slice(0, 1500)}\n\`\`\``);
       return { succeeded: false };
@@ -67,7 +69,7 @@ export async function runRunnerFlow({ task }: RunnerFlowInput): Promise<FlowResu
   }
 
   if (env.DRY_RUN) {
-    log("dry_run_active", { note: "Changes are left on disk; no PR will be created." });
+    log.info("dry_run_active", { note: "Changes are left on disk; no PR will be created." });
     console.log("DRY_RUN=true — changes left on disk, no commit or PR.");
     console.log(`\nAgent result:\n${result.finalMessage}`);
     return { succeeded: true };

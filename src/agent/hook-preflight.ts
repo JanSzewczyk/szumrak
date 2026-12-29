@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { log } from "~/platform/logger";
+import { getLogger } from "@logtape/logtape";
 import { TargetRepoPath } from "~/platform/target-repo-layout";
+
+const log = getLogger(["szumrak", "agent", "hook-preflight"]);
 
 export interface HookHealthReport {
   total: number;
@@ -13,7 +15,7 @@ function readJson(path: string): unknown {
   try {
     return JSON.parse(readFileSync(path, "utf-8"));
   } catch (err) {
-    log("hook_preflight_config_invalid", { path, error: String(err) });
+    log.warn("hook_preflight_config_invalid", { path, error: err });
     return undefined;
   }
 }

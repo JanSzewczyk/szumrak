@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { getLogger } from "@logtape/logtape";
 import { loadAgentConfig } from "~/agent/agent-config";
 import { runAgent } from "~/agent/run-agent";
 import { createScopedInstallationToken } from "~/github/client";
 import { configureGitRemoteAuth } from "~/github/git-operations";
 import { parseRepo } from "~/github/repo";
 import { env } from "~/platform/env";
-import { log, registerSecretValues } from "~/platform/logger";
+import { registerSecretValues } from "~/platform/logging";
 import { writeStepSummary } from "~/platform/summary";
 import { skillFilePath, TargetRepoPath } from "~/platform/target-repo-layout";
 import type { FlowResult } from "~/types/flow-result";
@@ -25,6 +26,8 @@ import type { SkillWorkflowManifest } from "./manifest-schema";
 import { resolveMcpServers } from "./mcp-servers";
 import { runSkillWorkflowSetup } from "./setup";
 import { renderSkillArgs } from "./skill-args";
+
+const log = getLogger(["szumrak", "flows", "skill-workflow"]);
 
 export interface SkillWorkflowFlowInput {
   name: string;
@@ -62,7 +65,7 @@ export function withEntrySkill(skills: Array<string> | "all" | undefined, entryS
 }
 
 function fail(message: string, event: string, data: Record<string, unknown> = {}): FlowResult {
-  log(event, { ...data, message });
+  log.error(event, { ...data, message });
   console.error(message);
   writeStepSummary(message);
   return { succeeded: false };
@@ -86,7 +89,7 @@ async function prepareGitHubAccess(manifest: SkillWorkflowManifest): Promise<Rec
   if (permissions.contents === GitHubAccess.WRITE) {
     await configureGitRemoteAuth(owner, repo, token);
   }
-  log("skill_workflow_github_token", { permissions });
+  log.info("skill_workflow_github_token", { permissions });
   return { GH_TOKEN: token, GITHUB_TOKEN: token };
 }
 
@@ -127,7 +130,7 @@ export async function runSkillWorkflowFlow({
     throw err;
   }
 
-  log("skill_workflow_start", {
+  log.info("skill_workflow_start", {
     name,
     skill: manifest.skill,
     inputs: Object.keys(inputs),
@@ -184,15 +187,15 @@ export async function runSkillWorkflowFlow({
   if (!workflowResult) {
     return fail(`Skill workflow **${name}** finished without a structured result.`, "skill_workflow_result_missing");
   }
-  log("skill_workflow_result", { ...workflowResult });
+  log.info("skill_workflow_result", { ...workflowResult });
 
   if (workflowResult.status === SkillWorkflowStatus.BLOCKED) {
-    log("skill_workflow_blocked", { name });
+    log.warn("skill_workflow_blocked", { name });
     writeStepSummary(`Skill workflow **${name}** is blocked and needs a human:\n\n${workflowResult.summary}`, "⚠️");
     return { succeeded: false };
   }
 
-  log("skill_workflow_completed", { name });
+  log.info("skill_workflow_completed", { name });
   const dryRunNote = env.DRY_RUN ? " (dry run)" : "";
   writeStepSummary(`Skill workflow **${name}** completed${dryRunNote}.\n\n${workflowResult.summary}`, "✅");
   return { succeeded: true };
