@@ -52,8 +52,29 @@
         "noUnusedImports": "error",
         "noUnusedVariables": "warn"
       },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "useConsistentFunctionStyle": {
+          "level": "error",
+          "options": {
+            "style": "declaration"
+          }
+        }
+      },
       "style": {
+        "noEnum": "error",
         "noParameterAssign": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["../../**"],
+                "message": "Use a path alias instead of climbing folders."
+              }
+            ]
+          }
+        },
         "useAsConstAssertion": "error",
         "useConsistentArrayType": {
           "level": "error",
@@ -66,6 +87,12 @@
           "options": {
             "function": "test",
             "withinDescribe": "test"
+          }
+        },
+        "useConsistentMethodSignatures": {
+          "level": "error",
+          "options": {
+            "style": "method"
           }
         },
         "useConst": "error",
