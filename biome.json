@@ -55,6 +55,12 @@
       "style": {
         "noParameterAssign": "error",
         "useAsConstAssertion": "error",
+        "useConsistentArrayType": {
+          "level": "error",
+          "options": {
+            "syntax": "generic"
+          }
+        },
         "useConsistentTestIt": {
           "level": "error",
           "options": {
